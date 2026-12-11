@@ -76,7 +76,10 @@ const client = new Client({
 try {
   await client.connect();
   const result = await client.query(
-    'UPDATE users SET password_hash = $1 WHERE username = $2',
+    // token_version + 1 cierra las sesiones abiertas de esa cuenta.
+    `UPDATE users
+     SET password_hash = $1, token_version = token_version + 1, updated_at = NOW()
+     WHERE username = $2`,
     [await hash(password, 12), username],
   );
 

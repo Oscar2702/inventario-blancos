@@ -1,6 +1,5 @@
 
 import 'dotenv/config';
-import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
@@ -43,15 +42,10 @@ async function bootstrap() {
   }
 
   app.use(helmet());
-  app.enableCors({ origin: frontendOrigins });
+  // El frontend normalmente llama a la API por su propio dominio (/api).
+  // CORS solo aplica si se configura una URL directa a la API.
+  app.enableCors({ origin: frontendOrigins, credentials: true });
   app.enableShutdownHooks();
-  app.useGlobalPipes(
-    new ValidationPipe({
-      transform: true,
-      whitelist: true,
-      forbidNonWhitelisted: true,
-    }),
-  );
 
   await app.listen(Number(process.env.PORT ?? 4000), '0.0.0.0');
 }

@@ -2,7 +2,7 @@
 
 **Blancos y Confecciones**  
 Descripción para usuarios y colaboradores  
-Proyecto académico, 30 de noviembre de 2026
+Proyecto académico, actualizado el 11 de diciembre de 2026
 
 ## ¿Qué es el sistema?
 
@@ -12,17 +12,19 @@ Es una aplicación web académica para llevar el catálogo y las existencias de 
 
 | Pantalla | Qué permite hacer |
 | --- | --- |
-| Inicio de sesión | Entrar con la cuenta autorizada de administrador. Al iniciar sesión correctamente se abre el panel. |
-| Panel de inventario | Ver un resumen de productos, registrar o editar productos, buscar y filtrar el catálogo, y eliminar registros. |
+| Inicio de sesión | Entrar con una cuenta de administrador o de empleado. La sesión se mantiene mientras la página está abierta y se cierra sola tras 15 minutos con la página cerrada. |
+| Panel de inventario | Resumen, catálogo, formulario de productos y acceso a movimientos, papelera, usuarios, actividad y cambio de contraseña. |
 
 ## Funciones del panel
 
-- **Resumen:** muestra productos registrados, unidades disponibles, productos en o debajo del stock mínimo y el valor estimado del inventario.
-- **Productos:** guarda nombre, categoría, precio, existencias, stock mínimo y una descripción opcional.
-- **Búsqueda y filtros:** permite buscar por nombre y categoría y mostrar una categoría a la vez.
-- **Estado de existencias:** marca para reabastecer los productos cuya cantidad es igual o menor al mínimo configurado.
-- **Acciones:** permite crear productos, editar sus datos y eliminarlos con confirmación.
-
+- **Resumen:** productos registrados, piezas disponibles, productos por reabastecer (al pulsarlo filtra el catálogo) y valor del inventario a precio de venta y, si hay costos, a costo.
+- **Productos:** nombre, categoría, medida, color, SKU opcional, precio de venta, costo opcional (muestra la ganancia por pieza), existencias, stock mínimo y descripción.
+- **Movimientos:** registrar ventas, entradas de mercancía y ajustes por conteo. Cada producto guarda su historial con quién lo hizo y cuándo. Los empleados también pueden registrarlos.
+- **Búsqueda, filtros y orden:** busca en nombre, categoría, descripción, SKU, medida y color; filtra por categoría y estado; ordena por nombre, precio, existencias o fecha. El catálogo se muestra en páginas de 20 productos.
+- **Estado de existencias:** «Reponer» cuando la cantidad es igual o menor al mínimo y «Agotado» en 0.
+- **Papelera:** los productos eliminados se pueden restaurar desde el filtro «Papelera» o con «Deshacer» justo después de eliminarlos.
+- **Usuarios (administradores):** crear cuentas, cambiar el rol, desactivar cuentas y asignar contraseñas nuevas.
+- **Actividad (administradores):** bitácora de altas, cambios, eliminaciones, movimientos y cambios de cuentas.
 ## Tecnologías
 
 | Componente | Tecnología y función |
@@ -38,9 +40,9 @@ El navegador carga Next.js en el puerto 3000. La interfaz envía solicitudes a l
 
 ## Datos y seguridad
 
-- **Productos:** cada producto tiene identificador, nombre, categoría, precio, cantidad, mínimo de stock, descripción y fecha de creación.
-- **Cuenta:** el sistema contempla un rol de administrador. La contraseña se guarda como hash bcrypt; el acceso a la API usa tokens JWT.
-- **Protecciones:** la API valida los datos, usa consultas SQL parametrizadas, aplica cabeceras Helmet y limita solicitudes repetidas.
+- **Tablas:** productos, movimientos de existencias, usuarios y bitácora. Los cambios de estructura se aplican con migraciones versionadas al iniciar la API.
+- **Cuentas:** roles de administrador y empleado. Las contraseñas se guardan como hash bcrypt. La sesión viaja en una cookie que el código de la página no puede leer; al cambiar la contraseña o desactivar una cuenta se cierran sus sesiones.
+- **Protecciones:** validación de datos, consultas SQL parametrizadas, protección contra solicitudes falsificadas desde otros sitios, política de seguridad de contenido, cabeceras Helmet y límite de solicitudes repetidas.
 - **Credenciales:** las claves y variables privadas se guardan en archivos `.env` locales y no deben compartirse ni subirse a GitHub.
 
 ## Cómo usarlo en la laptop
@@ -63,11 +65,11 @@ npm.cmd run dev
 
 Luego abre `http://localhost:3000` en la laptop. Para mostrarlo en otro dispositivo conectado a la misma red, usa `http://IP-DE-LA-LAPTOP:3000`. Consulta la dirección IPv4 con `ipconfig` en PowerShell. El puerto 4000 corresponde a la API, no a la página de la aplicación.
 
-La contraseña del administrador puede cambiarse desde `backend` ejecutando `npm.cmd run admin:password`. El comando pide la contraseña nueva dos veces y no la muestra mientras se escribe.
+Cada usuario cambia su contraseña con el botón **Contraseña** del panel. Si el administrador pierde el acceso, puede cambiarla desde `backend` con `npm.cmd run admin:password`.
 
 ## Alcance actual y límites
 
-El sistema cubre un catálogo de productos con cantidades disponibles y controles básicos de bajo stock. No incluye todavía registro de entradas y salidas por movimiento, ventas o compras, reportes descargables, exportación a Excel, recuperación de contraseña ni administración de varios usuarios.
+El sistema cubre el catálogo con variantes, existencias con historial de movimientos, papelera, varias cuentas con roles y bitácora. No incluye todavía punto de venta con tickets, reportes descargables, exportación a Excel ni recuperación de contraseña por correo.
 
 El repositorio incluye una guía para preparar el despliegue del frontend, la API y PostgreSQL en servicios de hosting. La aplicación aún no está publicada en Internet; para producción necesita completar la configuración del proveedor, dominios HTTPS, secretos y una base PostgreSQL administrada.
 

@@ -41,14 +41,16 @@ describe('Auth enabled by default (e2e)', () => {
   });
 
   it('signs tokens with a generated secret when JWT_SECRET is missing', async () => {
-    const login = await request(app.getHttpServer())
+    const agent = request.agent(app.getHttpServer());
+    await agent
       .post('/auth/login')
       .send({ username: 'default-admin', password: 'default-only-passphrase-215!' })
       .expect(200);
 
-    await request(app.getHttpServer())
-      .get('/products')
-      .set('Authorization', `Bearer ${login.body.accessToken}`)
-      .expect(200);
+    await agent.get('/products').expect(200);
+    await agent
+      .get('/auth/me')
+      .expect(200)
+      .expect((r) => expect(r.body).toMatchObject({ authEnabled: true, user: { username: 'default-admin' } }));
   });
 });
