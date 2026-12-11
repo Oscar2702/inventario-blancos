@@ -33,6 +33,7 @@ Configuración sugerida para Render u otro servicio Node:
 | `DATABASE_URL` | URL privada de PostgreSQL |
 | `DATABASE_SSL` | `true` si la conexión usa TLS |
 | `TRUST_PROXY` | Número de proxies confiables delante de la API (ver abajo) |
+| `CLIENT_IP_HEADER` | Opcional: cabecera con la IP real del visitante, por ejemplo `cf-connecting-ip` (ver abajo) |
 | `JWT_SECRET` | Secreto aleatorio único de 32 caracteres o más |
 | `FRONTEND_URL` | Origen HTTPS exacto del frontend, sin ruta ni `/` final |
 | `ADMIN_USERNAME` | Usuario inicial; solo se necesita al crear la primera cuenta |
@@ -41,6 +42,12 @@ Configuración sugerida para Render u otro servicio Node:
 Las demás cuentas se crean desde la pantalla **Usuarios**. Tras comprobar el acceso, elimina `ADMIN_PASSWORD` de la configuración del proveedor y cambia la contraseña desde la app.
 
 **`TRUST_PROXY` y el límite de solicitudes.** El límite (5 intentos de login por minuto) se cuenta por IP. Como las solicitudes llegan a través de Vercel y del proxy de Render, la IP real del visitante está en `X-Forwarded-For`. Con `TRUST_PROXY=1` la API toma la última IP de esa cadena; si después de desplegar todas las solicitudes aparecen con la misma IP (todas las personas compartirían el límite), sube el valor a `2`. No pongas un número mayor que los proxies reales: un visitante podría inventar su IP.
+
+Algunos proveedores (Render pasa por Cloudflare) tienen una cantidad variable de proxies y la API ve una IP distinta en cada solicitud, así que el límite nunca se alcanza. En ese caso define `CLIENT_IP_HEADER` con la cabecera que el proxy del proveedor **siempre reescribe** (por ejemplo `cf-connecting-ip`). Para comprobar cuál es:
+
+1. Pon `LOG_CLIENT_IP=true` y vuelve a desplegar.
+2. Haz algunas solicitudes, una de ellas enviando esa cabecera con un valor inventado, y revisa los registros (`RateLimitGuard`): la cabecera correcta muestra siempre tu IP real, aunque la inventes.
+3. Configura `CLIENT_IP_HEADER` y **quita `LOG_CLIENT_IP`**, porque registra direcciones IP.
 
 ## 3. Desplegar el frontend
 
