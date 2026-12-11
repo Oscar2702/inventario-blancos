@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
@@ -20,128 +21,177 @@ export interface Product {
 
 @Injectable()
 export class ProductsService {
-  private products: Product[] = [];
-  private nextId = 1;
+  constructor(private readonly database: DatabaseService) {}
 
-  findAll(): Product[] {
-    return [...this.products];
+  async findAll(): Promise<Product[]> {
+    const result = await this.database.query<ProductRow>(
+      `SELECT ${productColumns} FROM products ORDER BY id DESC`,
+    );
+    return result.rows.map((row) => this.toProduct(row));
   }
 
-  findOne(id: number): Product {
-    const product = this.products.find((item) => item.id === id);
+  async findOne(id: number): Promise<Product> {
+    const result = await this.database.query<ProductRow>(
+      `SELECT ${productColumns} FROM products WHERE id = $1`,
+      [id],
+    );
+    const row = result.rows[0];
 
-    if (!product) {
+    if (!row) {
       throw new NotFoundException(`Producto ${id} no encontrado`);
     }
 
-    return product;
+    return this.toProduct(row);
   }
 
-  create(dto: CreateProductDto): Product {
-    const name = dto.name?.trim();
-    const category = dto.category?.trim();
+  async create(dto: CreateProductDto): Promise<Product> {
+    this.assertStockLevels(dto.quantity, dto.minimumStock);
 
-    if (!name || !category) {
+    const result = await this.database.query<ProductRow>(
+      `INSERT INTO products (name, category, price, quantity, minimum_stock, description)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING ${productColumns}`,
+      [
+        dto.name.trim(),
+        dto.category.trim(),
+        dto.price,
+        dto.quantity,
+        dto.minimumStock,
+        dto.description?.trim() || null,
+      ],
+    );
+
+    return this.toProduct(result.rows[0]);
+  }
+
+  async update(id: number, dto: UpdateProductDto): Promise<Product> {
+    const fields = Object.keys(editableColumns) as Array<
+      keyof typeof editableColumns
+    >;
+    if (!fields.some((field) => dto[field] !== undefined)) {
+      throw new BadRequestException('Envía al menos un campo para actualizar');
+    }
+
+    const existing = await this.database.query<Pick<ProductRow, 'quantity' | 'minimumStock'>>(
+      'SELECT quantity, minimum_stock AS "minimumStock" FROM products WHERE id = $1',
+      [id],
+    );
+    const current = existing.rows[0];
+    if (!current) {
+      throw new NotFoundException(`Producto ${id} no encontrado`);
+    }
+    this.assertStockLevels(
+      dto.quantity ?? current.quantity,
+      dto.minimumStock ?? current.minimumStock,
+    );
+
+    const values: unknown[] = [];
+    const assignments: string[] = [];
+
+    for (const field of fields) {
+      const value = dto[field];
+      if (value === undefined) continue;
+
+      values.push(typeof value === 'string' ? value.trim() : value);
+      assignments.push(`${editableColumns[field]} = $${values.length}`);
+    }
+
+    if (assignments.length === 0) {
+      throw new BadRequestException('Envía al menos un campo para actualizar');
+    }
+
+    values.push(id);
+    const idIndex = values.length;
+    values.push(dto.quantity ?? null, dto.minimumStock ?? null);
+    const quantityIndex = values.length - 1;
+    const minimumStockIndex = values.length;
+    const result = await this.database.query<ProductRow>(
+      `UPDATE products SET ${assignments.join(', ')}
+       WHERE id = $${idIndex}
+         AND COALESCE($${quantityIndex}, quantity) >= COALESCE($${minimumStockIndex}, minimum_stock)
+       RETURNING ${productColumns}`,
+      values,
+    );
+    const row = result.rows[0];
+
+    if (!row) {
+      const stillExists = await this.database.query<{ id: number }>(
+        'SELECT id FROM products WHERE id = $1',
+        [id],
+      );
+      if (!stillExists.rows[0]) {
+        throw new NotFoundException(`Producto ${id} no encontrado`);
+      }
       throw new BadRequestException(
-        'El nombre y la categoría son obligatorios',
+        'El stock mínimo no puede superar las existencias actuales',
       );
     }
 
-    this.validateNumbers(dto.price, dto.quantity, dto.minimumStock);
-
-    const product: Product = {
-      id: this.nextId++,
-      name,
-      category,
-      price: dto.price,
-      quantity: dto.quantity,
-      minimumStock: dto.minimumStock,
-      description: dto.description?.trim(),
-      createdAt: new Date().toISOString(),
-    };
-
-    this.products.push(product);
-    return product;
+    return this.toProduct(row);
   }
 
-  update(id: number, dto: UpdateProductDto): Product {
-    const product = this.findOne(id);
+  async remove(id: number): Promise<{ message: string }> {
+    const result = await this.database.query<{ id: number }>(
+      'DELETE FROM products WHERE id = $1 RETURNING id',
+      [id],
+    );
 
-    if (dto.name !== undefined) {
-      if (typeof dto.name !== 'string' || !dto.name.trim()) {
-        throw new BadRequestException('El nombre no puede estar vacío');
-      }
-      product.name = dto.name.trim();
+    if (result.rowCount === 0) {
+      throw new NotFoundException(`Producto ${id} no encontrado`);
     }
-
-    if (dto.category !== undefined) {
-      if (typeof dto.category !== 'string' || !dto.category.trim()) {
-        throw new BadRequestException('La categoría no puede estar vacía');
-      }
-      product.category = dto.category.trim();
-    }
-
-    if (dto.price !== undefined) {
-      this.validateNumbers(dto.price);
-      product.price = dto.price;
-    }
-
-    if (dto.quantity !== undefined) {
-      this.validateNumbers(undefined, dto.quantity);
-      product.quantity = dto.quantity;
-    }
-
-    if (dto.minimumStock !== undefined) {
-      this.validateNumbers(undefined, undefined, dto.minimumStock);
-      product.minimumStock = dto.minimumStock;
-    }
-
-    if (dto.description !== undefined) {
-      if (typeof dto.description !== 'string') {
-        throw new BadRequestException('La descripción debe ser texto');
-      }
-      product.description = dto.description.trim();
-    }
-
-    return product;
-  }
-
-  remove(id: number): { message: string } {
-    this.findOne(id);
-    this.products = this.products.filter((product) => product.id !== id);
-
     return { message: 'Producto eliminado correctamente' };
   }
 
-  private validateNumbers(
-    price?: number,
-    quantity?: number,
-    minimumStock?: number,
-  ): void {
-    if (
-      price !== undefined &&
-      (typeof price !== 'number' || !Number.isFinite(price) || price < 0)
-    ) {
-      throw new BadRequestException('El precio debe ser un número no negativo');
-    }
+  private toProduct(row: ProductRow): Product {
+    return {
+      id: row.id,
+      name: row.name,
+      category: row.category,
+      price: Number(row.price),
+      quantity: row.quantity,
+      minimumStock: row.minimumStock,
+      description: row.description ?? undefined,
+      createdAt: new Date(row.createdAt).toISOString(),
+    };
+  }
 
-    if (
-      quantity !== undefined &&
-      (!Number.isInteger(quantity) || quantity < 0)
-    ) {
+  private assertStockLevels(quantity: number, minimumStock: number): void {
+    if (minimumStock > quantity) {
       throw new BadRequestException(
-        'La cantidad debe ser un entero no negativo',
-      );
-    }
-
-    if (
-      minimumStock !== undefined &&
-      (!Number.isInteger(minimumStock) || minimumStock < 0)
-    ) {
-      throw new BadRequestException(
-        'El stock mínimo debe ser un entero no negativo',
+        'El stock mínimo no puede superar las existencias actuales',
       );
     }
   }
 }
+
+interface ProductRow extends Record<string, unknown> {
+  id: number;
+  name: string;
+  category: string;
+  price: number | string;
+  quantity: number;
+  minimumStock: number;
+  description: string | null;
+  createdAt: string | Date;
+}
+
+const productColumns = `
+  id,
+  name,
+  category,
+  price,
+  quantity,
+  minimum_stock AS "minimumStock",
+  description,
+  created_at AS "createdAt"
+`;
+
+const editableColumns = {
+  name: 'name',
+  category: 'category',
+  price: 'price',
+  quantity: 'quantity',
+  minimumStock: 'minimum_stock',
+  description: 'description',
+} as const;
 
