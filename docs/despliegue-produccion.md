@@ -34,6 +34,7 @@ Configuración sugerida para Render u otro servicio Node:
 | `DATABASE_SSL` | `true` si la conexión usa TLS |
 | `TRUST_PROXY` | Número de proxies confiables delante de la API (ver abajo) |
 | `CLIENT_IP_HEADER` | Opcional: cabecera con la IP real del visitante, por ejemplo `cf-connecting-ip` (ver abajo) |
+| `PROXY_SHARED_SECRET` | Secreto aleatorio, igual al del frontend, para aceptar la IP que reenvía (ver abajo) |
 | `JWT_SECRET` | Secreto aleatorio único de 32 caracteres o más |
 | `FRONTEND_URL` | Origen HTTPS exacto del frontend, sin ruta ni `/` final |
 | `ADMIN_USERNAME` | Usuario inicial; solo se necesita al crear la primera cuenta |
@@ -41,13 +42,15 @@ Configuración sugerida para Render u otro servicio Node:
 
 Las demás cuentas se crean desde la pantalla **Usuarios**. Tras comprobar el acceso, elimina `ADMIN_PASSWORD` de la configuración del proveedor y cambia la contraseña desde la app.
 
-**`TRUST_PROXY` y el límite de solicitudes.** El límite (5 intentos de login por minuto) se cuenta por IP. Como las solicitudes llegan a través de Vercel y del proxy de Render, la IP real del visitante está en `X-Forwarded-For`. Con `TRUST_PROXY=1` la API toma la última IP de esa cadena; si después de desplegar todas las solicitudes aparecen con la misma IP (todas las personas compartirían el límite), sube el valor a `2`. No pongas un número mayor que los proxies reales: un visitante podría inventar su IP.
+**IP real y límite de solicitudes.** El límite (5 intentos de login por minuto) se cuenta por IP, así que la API necesita la IP real del visitante y no la de un proxy. La API la elige en este orden:
 
-Algunos proveedores (Render pasa por Cloudflare) tienen una cantidad variable de proxies y la API ve una IP distinta en cada solicitud, así que el límite nunca se alcanza. En ese caso define `CLIENT_IP_HEADER` con la cabecera que el proxy del proveedor **siempre reescribe** (por ejemplo `cf-connecting-ip`). Para comprobar cuál es:
+1. **Desde el frontend:** `frontend/proxy.ts` toma la IP que escribe la plataforma (`x-real-ip` en Vercel) y la reenvía en `x-inventario-client-ip` junto con el secreto `PROXY_SHARED_SECRET`. La API solo la acepta si el secreto coincide. Esto es necesario porque Vercel reenvía el `X-Forwarded-For` que manda el visitante, que se puede inventar.
+2. **`CLIENT_IP_HEADER`:** para solicitudes directas a la API. En Render (detrás de Cloudflare) usa `cf-connecting-ip`, que Cloudflare siempre reescribe.
+3. **`TRUST_PROXY`:** número de proxies confiables, si no hay ninguna de las anteriores. No pongas un número mayor que los proxies reales: un visitante podría inventar su IP.
 
-1. Pon `LOG_CLIENT_IP=true` y vuelve a desplegar.
-2. Haz algunas solicitudes, una de ellas enviando esa cabecera con un valor inventado, y revisa los registros (`RateLimitGuard`): la cabecera correcta muestra siempre tu IP real, aunque la inventes.
-3. Configura `CLIENT_IP_HEADER` y **quita `LOG_CLIENT_IP`**, porque registra direcciones IP.
+Genera el secreto compartido (una cadena aleatoria larga) y pon **el mismo valor** como `PROXY_SHARED_SECRET` en la API y en el frontend. Para revisar qué llega, pon `LOG_CLIENT_IP=true` en la API, haz unas solicitudes y mira los registros (`RateLimitGuard`); después **quita `LOG_CLIENT_IP`**, porque registra direcciones IP.
+
+Configuración usada en Render + Vercel: `CLIENT_IP_HEADER=cf-connecting-ip`, `TRUST_PROXY=3` y `PROXY_SHARED_SECRET` en ambos servicios.
 
 ## 3. Desplegar el frontend
 
@@ -57,6 +60,7 @@ Directorio raíz `frontend` en Vercel u otro hosting Next.js:
 | --- | --- |
 | `API_PROXY_TARGET` | URL HTTPS de la API, por ejemplo `https://inventario-api.onrender.com` |
 | `NEXT_PUBLIC_API_URL` | `/api` (valor por defecto; no apuntes el navegador directo a la API) |
+| `PROXY_SHARED_SECRET` | El mismo secreto que en la API; con él la API recibe la IP real del visitante |
 
 Después, actualiza `FRONTEND_URL` en la API con el dominio HTTPS del frontend y reinicia el servicio.
 
