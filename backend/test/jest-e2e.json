@@ -1,9 +1,11 @@
 {
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": ".",
+  "extensionsToTreatAsEsm": [".ts"],
   "testEnvironment": "node",
+  "setupFiles": ["<rootDir>/setup-e2e.ts"],
   "testRegex": ".e2e-spec.ts$",
   "transform": {
-    "^.+\\.(t|j)s$": "ts-jest"
+    "^.+\\.ts$": ["ts-jest", { "useESM": true, "tsconfig": { "module": "ESNext" } }]
   }
 }
