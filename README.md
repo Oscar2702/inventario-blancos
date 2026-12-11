@@ -8,10 +8,10 @@ Aplicación para administrar productos de una tienda de blancos y confecciones. 
 - Buscar por nombre o categoría, y revisar existencias y reabastecimiento.
 - Consultar categorías comunes de blancos y confecciones, además de crear categorías propias.
 - Sincronizar el catálogo automáticamente cada 3 segundos mientras la página está visible.
-- Evitar que el stock mínimo sea mayor que las existencias, en la interfaz, la API y PostgreSQL.
+- Definir un stock mínimo por producto; se marca "Reponer" cuando las existencias llegan a ese número o menos, y "Agotado" en 0.
 - Validar datos en la API y en la base de datos.
 - Guardar datos con PGlite para desarrollo, PostgreSQL instalado localmente o PostgreSQL administrado.
-- Proteger el panel y las operaciones con inicio de sesión cuando se activa la autenticación.
+- Proteger el panel y las operaciones con inicio de sesión, activo por defecto (solo se puede desactivar en desarrollo con `AUTH_ENABLED=false` y `NEXT_PUBLIC_AUTH_ENABLED=false`).
 - Dar acceso de solo lectura a empleados; únicamente administradores pueden modificar productos.
 
 ## Desarrollo local en Windows
@@ -104,7 +104,8 @@ Pasos detallados y límites de la configuración están en [`docs/despliegue-pro
 - Login con JWT de vida corta; administradores pueden modificar el inventario y empleados solo consultarlo.
 - Hash bcrypt para la contraseña inicial; el repositorio no contiene credenciales.
 - Helmet, validación estricta, consultas SQL parametrizadas y CORS por origen.
-- Límite general de solicitudes y límite más estricto para el login.
+- Límite general de solicitudes y límite más estricto para el login, aplicado por ruta (no se salta con variantes de la URL como `/auth/login/`).
+- Respuesta de login con el mismo costo exista o no el usuario, para no revelar qué cuentas existen.
 - `/health` verifica que la API pueda consultar la base.
 - Producción exige PostgreSQL, HTTPS en la configuración del frontend, un secreto JWT y credenciales iniciales.
 

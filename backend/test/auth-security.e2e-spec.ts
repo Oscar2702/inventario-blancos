@@ -247,4 +247,26 @@ describe('Auth and API security (e2e)', () => {
     expect(statuses.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
     expect(statuses[5]).toBe(429);
   });
+
+  it('counts login attempts on URL variants against the same limit', async () => {
+    const paths = [
+      '/auth/login',
+      '/auth/login/',
+      '/AUTH/LOGIN',
+      '/Auth/Login/',
+      '/auth/login',
+      '/auth/login/',
+    ];
+    const statuses: number[] = [];
+    for (const path of paths) {
+      const response = await request(app.getHttpServer())
+        .post(path)
+        .send({ username: 'pentest-admin', password: 'wrong-password' });
+      statuses.push(response.status);
+    }
+
+    // Las variantes llegan a la ruta de login (401) y comparten el contador.
+    expect(statuses.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
+    expect(statuses[5]).toBe(429);
+  });
 });

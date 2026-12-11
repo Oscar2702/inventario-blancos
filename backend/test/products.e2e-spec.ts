@@ -113,11 +113,6 @@ describe('Products API (e2e)', () => {
 
     await request(app.getHttpServer())
       .post('/products')
-      .send({ name: 'Toalla', category: 'Baño', price: 180, quantity: 2, minimumStock: 3 })
-      .expect(400);
-
-    await request(app.getHttpServer())
-      .post('/products')
       .send({ name: 'Toalla', category: 'Baño', price: 180, quantity: 3, minimumStock: 1, internalId: 7 })
       .expect(400);
 
@@ -162,7 +157,16 @@ describe('Products API (e2e)', () => {
     await request(app.getHttpServer()).get('/products/not-an-integer').expect(400);
   });
 
-  it('keeps minimum stock at or below the product quantity on updates', async () => {
+  it('lets stock fall below the minimum, down to zero', async () => {
+    await request(app.getHttpServer())
+      .post('/products')
+      .send({ name: 'Cortina', category: 'Cortinas', price: 300, quantity: 0, minimumStock: 3 })
+      .expect(201)
+      .expect((response) => {
+        expect(response.body.quantity).toBe(0);
+        expect(response.body.minimumStock).toBe(3);
+      });
+
     const created = await request(app.getHttpServer())
       .post('/products')
       .send({ name: 'Sábanas', category: 'Cama', price: 450, quantity: 4, minimumStock: 2 })
@@ -171,30 +175,35 @@ describe('Products API (e2e)', () => {
     await request(app.getHttpServer())
       .patch(`/products/${created.body.id}`)
       .send({ quantity: 1 })
-      .expect(400);
+      .expect(200);
 
     await request(app.getHttpServer())
       .patch(`/products/${created.body.id}`)
       .send({ minimumStock: 5 })
-      .expect(400);
+      .expect(200);
 
     await request(app.getHttpServer())
       .get(`/products/${created.body.id}`)
       .expect(200)
       .expect((response) => {
-        expect(response.body.quantity).toBe(4);
-        expect(response.body.minimumStock).toBe(2);
+        expect(response.body.quantity).toBe(1);
+        expect(response.body.minimumStock).toBe(5);
       });
+
+    await request(app.getHttpServer())
+      .patch('/products/999')
+      .send({ quantity: 1 })
+      .expect(404);
   });
 
-  it('enforces the stock-level rule directly in the database', async () => {
+  it('allows the database to store stock below the minimum', async () => {
     await expect(
       app.get(DatabaseService).query(
         `INSERT INTO products (name, category, price, quantity, minimum_stock)
          VALUES ($1, $2, $3, $4, $5)`,
-        ['Toalla', 'Baño', 180, 2, 3],
+        ['Toalla', 'Baño', 180, 0, 3],
       ),
-    ).rejects.toThrow();
+    ).resolves.toBeDefined();
   });
 
   it('deletes a product and confirms it is gone', async () => {

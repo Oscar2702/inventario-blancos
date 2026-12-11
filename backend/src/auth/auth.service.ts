@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { compare } from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
+import { compare, hashSync } from 'bcryptjs';
 import { DatabaseService } from '../database/database.service';
 import { LoginDto } from './login.dto';
 
@@ -18,7 +19,13 @@ export class AuthService {
       [username],
     );
     const user = result.rows[0];
-    if (!user || !(await compare(dto.password, user.passwordHash))) {
+    // Se compara siempre contra un hash para que el tiempo de respuesta no
+    // revele si el usuario existe.
+    const passwordMatches = await compare(
+      dto.password,
+      user?.passwordHash ?? getDummyHash(),
+    );
+    if (!user || !passwordMatches) {
       throw new UnauthorizedException('Usuario o contraseña incorrectos');
     }
 
@@ -34,6 +41,13 @@ export class AuthService {
       user: { id: user.id, username: user.username, role: user.role },
     };
   }
+}
+
+let dummyHash: string | undefined;
+function getDummyHash(): string {
+  // Mismo costo (12) que los hashes reales de usuarios.
+  dummyHash ??= hashSync(randomBytes(16).toString('hex'), 12);
+  return dummyHash;
 }
 
 interface UserRow extends Record<string, unknown> {

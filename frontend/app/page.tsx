@@ -33,7 +33,8 @@ type ProductForm = {
 type UserRole = "admin" | "employee";
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "/api").replace(/\/$/, "");
-const AUTH_ENABLED = process.env.NEXT_PUBLIC_AUTH_ENABLED === "true";
+// Activo por defecto; solo se desactiva en desarrollo con NEXT_PUBLIC_AUTH_ENABLED=false.
+const AUTH_ENABLED = process.env.NEXT_PUBLIC_AUTH_ENABLED?.trim().toLowerCase() !== "false";
 const ACCESS_TOKEN_KEY = "inventory-access-token";
 const ACCESS_ROLE_KEY = "inventory-access-role";
 const REFRESH_INTERVAL_MS = 3_000;
@@ -283,8 +284,6 @@ export default function Home() {
     (total, product) => total + product.price * product.quantity,
     0,
   );
-  const stockLimitError = form.quantity !== "" && Number(form.quantity) < 2;
-
   function updateField(field: keyof ProductForm, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
   }
@@ -296,7 +295,7 @@ export default function Home() {
       category: product.category,
       price: String(product.price),
       quantity: String(product.quantity),
-      minimumStock: "2",
+      minimumStock: String(product.minimumStock),
       description: product.description ?? "",
     });
     setIsCustomCategory(false);
@@ -312,10 +311,6 @@ export default function Home() {
     event.preventDefault();
     setError("");
     setNotice("");
-    if (stockLimitError) {
-      setError("Las existencias deben ser de al menos 2 unidades; el stock mínimo está fijado en 2.");
-      return;
-    }
     if (!form.name.trim()) {
       setError("Escribe el nombre del producto.");
       return;
@@ -531,15 +526,15 @@ export default function Home() {
                 className="field-input"
                 id="product-minimum-stock"
                 type="number"
-                min="2"
-                max="2"
+                min="0"
+                max="2147483647"
                 step="1"
-                value="2"
-                disabled
-                aria-invalid={stockLimitError}
-                aria-describedby={stockLimitError ? "stock-limit-error" : undefined}
+                value={form.minimumStock}
+                onChange={(event) => updateField("minimumStock", event.target.value)}
+                aria-describedby="minimum-stock-hint"
+                required
               />
-              {stockLimitError && <p className="field-error" id="stock-limit-error" role="alert">Las existencias deben ser al menos 2 para conservar el stock mínimo.</p>}
+              <p className="field-hint" id="minimum-stock-hint">Se marcará para reponer cuando las existencias lleguen a este número o menos.</p>
 
               <label className="form-label" htmlFor="product-description">Descripción <span>(opcional)</span></label>
               <textarea className="field-input description-input" id="product-description" value={form.description} onChange={(event) => updateField("description", event.target.value)} placeholder="Color, tamaño, material…" maxLength={150} />
@@ -547,7 +542,7 @@ export default function Home() {
 
             <div className="form-actions">
               {editingId !== null && <button type="button" onClick={resetForm} className="button-secondary" disabled={saving}>Cancelar</button>}
-              <button className="button-primary submit-button" type="submit" disabled={saving || stockLimitError}>
+              <button className="button-primary submit-button" type="submit" disabled={saving}>
                 {saving ? "Guardando…" : editingId === null ? "Agregar producto" : "Guardar cambios"}
                 {!saving && <span aria-hidden="true">→</span>}
               </button>
@@ -585,13 +580,14 @@ export default function Home() {
                     <thead><tr><th>Producto</th><th>Precio</th><th>Existencias</th><th>Estado</th>{isAdmin && <th><span className="sr-only">Acciones</span></th>}</tr></thead>
                     <tbody>
                       {visibleProducts.map((product) => {
-                        const lowStock = product.quantity <= product.minimumStock;
+                        const outOfStock = product.quantity === 0;
+                        const lowStock = outOfStock || product.quantity <= product.minimumStock;
                         return (
                           <tr key={product.id}>
                             <td data-label="Producto"><div className="product-cell"><span className="product-thumbnail"><TextileIcon /></span><span><strong>{product.name}</strong><small>{product.category}</small></span></div></td>
                             <td className="price-cell" data-label="Precio">{currency.format(product.price)}</td>
                             <td data-label="Existencias"><span className="quantity-value">{product.quantity.toLocaleString("es-MX")}</span><small className="minimum-caption">mín. {product.minimumStock}</small></td>
-                            <td data-label="Estado"><span className={`stock-badge ${lowStock ? "stock-low" : "stock-ok"}`}><span />{lowStock ? "Reponer" : "En existencia"}</span></td>
+                            <td data-label="Estado"><span className={`stock-badge ${lowStock ? "stock-low" : "stock-ok"}`}><span />{outOfStock ? "Agotado" : lowStock ? "Reponer" : "En existencia"}</span></td>
                             {isAdmin && <td><div className="row-actions"><button type="button" onClick={() => startEditing(product)} disabled={saving || deletingId !== null} className="icon-button" aria-label={`Editar ${product.name}`} title="Editar"><EditIcon /></button><button type="button" onClick={() => setPendingDelete(product)} disabled={saving || deletingId !== null} className="icon-button icon-button-delete" aria-label={`Eliminar ${product.name}`} title="Eliminar"><TrashIcon /></button></div></td>}
                           </tr>
                         );

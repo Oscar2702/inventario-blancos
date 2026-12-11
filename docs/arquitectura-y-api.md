@@ -31,7 +31,7 @@ El catálogo se vuelve a consultar cada 3 segundos mientras la pestaña está vi
 
 Contiene `id`, `username` único, `password_hash` y `role` (`admin` o `employee`). La contraseña se almacena con bcrypt; el hash nunca se devuelve en la respuesta de login.
 
-La regla de inventario exige `minimum_stock <= quantity`. Se aplica en el formulario, en el servicio REST y mediante una restricción `CHECK` en PostgreSQL. El formulario sugiere categorías habituales de blancos y confecciones, conserva las categorías que ya existen y permite agregar una nueva.
+`minimum_stock` es el umbral de reabastecimiento: las existencias pueden quedar por debajo de él (incluso en 0), y la interfaz marca el producto como "Reponer" cuando `quantity <= minimum_stock` y "Agotado" cuando `quantity = 0`. La restricción anterior `products_minimum_stock_le_quantity` se elimina al iniciar el backend. El formulario sugiere categorías habituales de blancos y confecciones, conserva las categorías que ya existen y permite agregar una nueva.
 
 ## Permisos por rol
 
@@ -62,7 +62,8 @@ Para las rutas protegidas envía `Authorization: Bearer <token>`. La API valida 
 - Helmet establece encabezados HTTP de seguridad; CORS solo permite los orígenes configurados.
 - Las consultas SQL usan parámetros, no concatenan valores del usuario.
 - JWT expira en 15 minutos y el frontend conserva el token en `sessionStorage` hasta cerrar la pestaña o vencer la sesión.
-- El guard de límite de solicitudes está en memoria por proceso (5 solicitudes de login y 120 generales por minuto e IP). En despliegues con varias instancias se debe sustituir por un limitador compartido, por ejemplo Redis.
+- La autenticación está activa por defecto. Solo se desactiva fuera de producción con `AUTH_ENABLED=false`; con `NODE_ENV=production` siempre está activa. Sin `JWT_SECRET` fuera de producción se genera un secreto aleatorio por proceso; en producción es obligatorio (32 caracteres o más). Los tokens se firman y verifican solo con HS256.
+- El guard de límite de solicitudes está en memoria por proceso (5 solicitudes de login y 120 generales por minuto e IP). El límite de login se asigna a la ruta con el decorador `@RateLimit`, así que las variantes de URL (`/auth/login/`, `/AUTH/LOGIN`) comparten el mismo contador. En despliegues con varias instancias se debe sustituir por un limitador compartido, por ejemplo Redis.
 - El usuario inicial solo se crea al arrancar con una tabla de usuarios vacía y `ADMIN_USERNAME` / `ADMIN_PASSWORD` válidos. Cambia la contraseña inicial y elimina la variable de contraseña del proveedor tras confirmar el acceso.
 - La aplicación no incluye todavía recuperación de contraseña, roles configurables, historial de movimientos ni exportación de reportes.
 

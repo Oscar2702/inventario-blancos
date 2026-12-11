@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { isAuthEnabled } from './auth-config';
 import { IS_PUBLIC_KEY } from './public.decorator';
 
 @Injectable()
@@ -22,10 +23,7 @@ export class JwtAuthGuard implements CanActivate {
     ]);
     if (isPublic) return true;
 
-    const authDisabled =
-      process.env.NODE_ENV !== 'production' &&
-      process.env.AUTH_ENABLED !== 'true';
-    if (authDisabled) return true;
+    if (!isAuthEnabled()) return true;
 
     const request = context.switchToHttp().getRequest<{
       headers: { authorization?: string };

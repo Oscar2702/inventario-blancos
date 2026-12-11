@@ -5,6 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { isAuthEnabled } from './auth-config';
 import { ROLES_KEY, type UserRole } from './roles.decorator';
 
 @Injectable()
@@ -12,10 +13,7 @@ export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const authDisabled =
-      process.env.NODE_ENV !== 'production' &&
-      process.env.AUTH_ENABLED !== 'true';
-    if (authDisabled) return true;
+    if (!isAuthEnabled()) return true;
 
     const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>(
       ROLES_KEY,

@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { hash } from 'bcryptjs';
 import { Pool, type QueryResultRow } from 'pg';
+import { isAuthEnabled } from '../auth/auth-config';
 
 export interface DatabaseQueryResult<Row> {
   rows: Row[];
@@ -55,27 +56,15 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         quantity INTEGER NOT NULL CHECK (quantity >= 0),
         minimum_stock INTEGER NOT NULL CHECK (minimum_stock >= 0),
         description TEXT,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        CONSTRAINT products_minimum_stock_le_quantity
-          CHECK (minimum_stock <= quantity)
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
 
-    await this.query(`
-      DO $$
-      BEGIN
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_constraint
-          WHERE conname = 'products_minimum_stock_le_quantity'
-            AND conrelid = 'products'::regclass
-        ) THEN
-          ALTER TABLE products
-            ADD CONSTRAINT products_minimum_stock_le_quantity
-            CHECK (minimum_stock <= quantity) NOT VALID;
-        END IF;
-      END
-      $$;
-    `);
+    // El stock mínimo es el umbral para reabastecer: las existencias deben
+    // poder quedar por debajo de él. Se elimina la restricción anterior.
+    await this.query(
+      'ALTER TABLE products DROP CONSTRAINT IF EXISTS products_minimum_stock_le_quantity',
+    );
 
     await this.query(`
       CREATE TABLE IF NOT EXISTS users (
@@ -113,10 +102,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       $$;
     `);
 
-    const authEnabled =
-      process.env.NODE_ENV === 'production' ||
-      process.env.AUTH_ENABLED === 'true';
-    if (authEnabled) {
+    if (isAuthEnabled()) {
       const existingAdmin = await this.query<{ id: number }>(
         "SELECT id FROM users WHERE role = 'admin' LIMIT 1",
       );

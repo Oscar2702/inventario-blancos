@@ -119,6 +119,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .field-input:disabled { background: #f4f5f2; color: #8a948d; }
 .field-input.field-invalid { border-color: #cf6b57; background: #fff8f5; }
 .field-error { margin: -3px 0 0; color: #a34232; font-size: 10px; line-height: 1.4; }
+.field-hint { margin: -3px 0 0; color: #5f6b64; font-size: 11px; line-height: 1.4; }
 .custom-category-input { border-color: #c7d8cb; background: #fbfdf9; }
 .quantity-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 2px; }
 .quantity-fields > div { display: grid; gap: 7px; min-width: 0; }

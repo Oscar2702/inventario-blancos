@@ -45,8 +45,6 @@ export class ProductsService {
   }
 
   async create(dto: CreateProductDto): Promise<Product> {
-    this.assertStockLevels(dto.quantity, dto.minimumStock);
-
     const result = await this.database.query<ProductRow>(
       `INSERT INTO products (name, category, price, quantity, minimum_stock, description)
        VALUES ($1, $2, $3, $4, $5, $6)
@@ -72,19 +70,6 @@ export class ProductsService {
       throw new BadRequestException('Envía al menos un campo para actualizar');
     }
 
-    const existing = await this.database.query<Pick<ProductRow, 'quantity' | 'minimumStock'>>(
-      'SELECT quantity, minimum_stock AS "minimumStock" FROM products WHERE id = $1',
-      [id],
-    );
-    const current = existing.rows[0];
-    if (!current) {
-      throw new NotFoundException(`Producto ${id} no encontrado`);
-    }
-    this.assertStockLevels(
-      dto.quantity ?? current.quantity,
-      dto.minimumStock ?? current.minimumStock,
-    );
-
     const values: unknown[] = [];
     const assignments: string[] = [];
 
@@ -101,30 +86,16 @@ export class ProductsService {
     }
 
     values.push(id);
-    const idIndex = values.length;
-    values.push(dto.quantity ?? null, dto.minimumStock ?? null);
-    const quantityIndex = values.length - 1;
-    const minimumStockIndex = values.length;
     const result = await this.database.query<ProductRow>(
       `UPDATE products SET ${assignments.join(', ')}
-       WHERE id = $${idIndex}
-         AND COALESCE($${quantityIndex}, quantity) >= COALESCE($${minimumStockIndex}, minimum_stock)
+       WHERE id = $${values.length}
        RETURNING ${productColumns}`,
       values,
     );
     const row = result.rows[0];
 
     if (!row) {
-      const stillExists = await this.database.query<{ id: number }>(
-        'SELECT id FROM products WHERE id = $1',
-        [id],
-      );
-      if (!stillExists.rows[0]) {
-        throw new NotFoundException(`Producto ${id} no encontrado`);
-      }
-      throw new BadRequestException(
-        'El stock mínimo no puede superar las existencias actuales',
-      );
+      throw new NotFoundException(`Producto ${id} no encontrado`);
     }
 
     return this.toProduct(row);
@@ -155,13 +126,6 @@ export class ProductsService {
     };
   }
 
-  private assertStockLevels(quantity: number, minimumStock: number): void {
-    if (minimumStock > quantity) {
-      throw new BadRequestException(
-        'El stock mínimo no puede superar las existencias actuales',
-      );
-    }
-  }
 }
 
 interface ProductRow extends Record<string, unknown> {
